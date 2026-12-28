@@ -107,7 +107,7 @@ public class FailedTests {
 
         // convert build paths in the map to a styled build description
         Map<String, ArrayList<String>> convertedMap = new HashMap<>();
-        List<File> orderedBuilds = new ArrayList<>();
+        Map<String, File> buildsByHeader = new HashMap<>();
         for (Map.Entry<String, ArrayList<String>> entry : failedMap.entrySet()) {
             File build = new File(entry.getKey());
             List<String> otherLines = new ArrayList<>();
@@ -117,8 +117,10 @@ public class FailedTests {
                         new ConfigFinder(configEntry.getValue().findConfigFile(build), configEntry.getKey(), configEntry.getValue().getFindQuery()).findInConfig();
                 otherLines.add(line);
             }
-            orderedBuilds.add(build);
-            convertedMap.put(options.getFormatter().generateTableHeaderItem(Builds.getJobName(build), Builds.getBuildNumber(build), otherLines, options.getJenkinsUrl()), entry.getValue());
+            String header = options.getFormatter().generateTableHeaderItem(
+                    Builds.getJobName(build), Builds.getBuildNumber(build), otherLines, options.getJenkinsUrl());
+            buildsByHeader.put(header, build);
+            convertedMap.put(header, entry.getValue());
         }
 
         // get all non-duplicate failed tests from the map
@@ -136,7 +138,8 @@ public class FailedTests {
         Collections.sort(keys);
 
         // if the operation is "compare" (rows are failed tests and columns builds), switch the values and keys
-        if (options.getOperation() == Options.Operations.Compare) {
+        boolean compare = options.getOperation() == Options.Operations.Compare;
+        if (compare) {
             List<String> temp = keys;
             keys = sortedValues;
             sortedValues = temp;
@@ -158,7 +161,7 @@ public class FailedTests {
 
             // now, create a list of values where to put the X for each column
             List<String> putXList = new ArrayList<>();
-            if (options.getOperation() == Options.Operations.Compare) {
+            if (compare) {
                 // if the operation is compare, the values to put X are the builds (or the keys in the map),
                 // so it has to go through the map and find them
                 for (Map.Entry<String, ArrayList<String>> entry : convertedMap.entrySet()) {
@@ -174,11 +177,13 @@ public class FailedTests {
             // put the Xs itself
             for (String value : putXList) {
                 int column = sortedValues.indexOf(value) + 1;
-                String buildName = Builds.getJobName(orderedBuilds.get(column - 1));
-                String jobId = Builds.getBuildNumber(orderedBuilds.get(column - 1));
-                String id = "failed-" + key + "-" + buildName + "-" + jobId;
+                File build = buildsByHeader.get(compare ? value : key);
+                String testName = compare ? key : value;
+                String buildName = Builds.getJobName(build);
+                String jobId = Builds.getBuildNumber(build);
+                String id = "failed-" + testName + "-" + buildName + "-" + jobId;
                 table[i][column] =
-                        options.getFormatter().createCell(new JtregPluginServicesLinkWithTooltip("X", null, id, VirtualJobsResults.createTooltip(key, buildName, jobId, column, id, options.getJenkinsUrl()), true));
+                        options.getFormatter().createCell(new JtregPluginServicesLinkWithTooltip("X", null, id, VirtualJobsResults.createTooltip(testName, buildName, jobId, column, id, options.getJenkinsUrl()), true));
             }
 
             i++;
